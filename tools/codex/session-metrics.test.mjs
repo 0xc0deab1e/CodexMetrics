@@ -30,7 +30,7 @@ const call = (seconds, id, name, input) => item(seconds, 'custom_tool_call', { c
 const result = (seconds, id, output) => item(seconds, 'custom_tool_call_output', { call_id: id, output });
 
 async function fixture(t, files) {
-    const directory = await mkdtemp(join(tmpdir(), 'battlelab-synthetic-session-'));
+    const directory = await mkdtemp(join(tmpdir(), 'codexmetrics-synthetic-session-'));
     t.after(() => rm(directory, { recursive: true, force: true }));
     for (const [name, rows] of Object.entries(files)) {
         await writeFile(join(directory, name), rows.map(entry => typeof entry === 'string' ? entry : JSON.stringify(entry)).join('\n'));
@@ -129,4 +129,26 @@ test('connects yielded tools to waits and reports only evidenced delivery outcom
     assert.ok(!json.includes(secret));
     assert.ok(!json.includes('EXAMPLE.md'));
     assert.match(execFileSync(process.execPath, [cli, '--root', root], { encoding: 'utf8' }), /Tools: 7 calls/);
+});
+
+test('publication check blocks staged private paths and renamed data without printing values', async t => {
+    const root = await fixture(t, {});
+    const guard = fileURLToPath(new URL('./check-public-inputs.mjs', import.meta.url));
+    const git = (...args) => execFileSync('git', args, { cwd: root, stdio: 'pipe' });
+    const check = () => execFileSync(process.execPath, [guard], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
+    git('init', '-q');
+    await writeFile(join(root, 'example.json'), JSON.stringify({ description: 'synthetic example' }));
+    git('add', 'example.json');
+    assert.match(check(), /passed \(1 indexed entries\)/);
+    await writeFile(join(root, 'private-fixture.ndjson.gz'), 'synthetic file at a blocked path');
+    await writeFile(join(root, 'renamed.txt'), [meta(main), event(1, 'user_message', { message: secret })].map(row => JSON.stringify(row)).join('\n'));
+    await writeFile(join(root, 'summary.json'), JSON.stringify({ version: 1, sources: {}, sessions: [], rateLimits: [], outcomes: {} }));
+    git('add', '.');
+    await writeFile(join(root, 'renamed.txt'), 'the unstaged content is safe');
+    assert.throws(check, error => {
+        assert.equal(error.status, 1);
+        assert.match(error.stderr, /1 private-path and 2 session\/report structure entries/);
+        assert.doesNotMatch(error.stderr, /private-fixture|renamed\.txt|summary\.json|FIXTURE_PRIVATE/);
+        return true;
+    });
 });

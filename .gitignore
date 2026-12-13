@@ -1,6 +1,22 @@
+# Local inputs, exports, and credentials (any directory)
 .local/
-node_modules/
+.codex/
+sessions/
+archived_sessions/
+reports/
+exports/
 *.jsonl
+*.ndjson
+*.jsonl.*
+*.ndjson.*
 .env
 .env.*
-reports/
+*.pem
+*.key
+*.pfx
+*.p12
+*.log
+*.sqlite
+*.sqlite3
+*.db
+node_modules/
